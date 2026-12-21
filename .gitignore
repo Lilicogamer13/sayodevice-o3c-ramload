@@ -1,0 +1,8 @@
+built/
+target/
+*.bin
+!tools/src/firmware_template.bin
+*.bin.dec
+*.bak
+*.o
+*.elf

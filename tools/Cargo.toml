@@ -1,0 +1,25 @@
+[package]
+name = "sayo-host-tools"
+version = "0.1.0"
+edition = "2021"
+description = "Host tools for SayoDevice O3C v2 RAM-loader stub and bootloader flashing (std-only, Linux hidraw)"
+license = "MIT"
+
+# No external crates on purpose: the tools must build offline on Lio's
+# machine and in this VM without crates.io. Transport is raw hidraw
+# (open/write/poll/read) via std + a direct libc poll(2) declaration.
+
+[lib]
+name = "sayo_host_tools"
+path = "src/lib.rs"
+
+[[bin]]
+name = "sayo-ramload"
+path = "src/bin/sayo-ramload.rs"
+
+[[bin]]
+name = "sayo-flash"
+path = "src/bin/sayo-flash.rs"
+
+[profile.release]
+opt-level = 2
