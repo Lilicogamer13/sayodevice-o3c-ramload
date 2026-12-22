@@ -38,6 +38,22 @@ Link your payload at the tier address for its size. Bigger than
 50,944 bytes is bootstrap territory: load a small loader first,
 have it pull the rest.
 
+The payload binary only works if its code starts at file offset 0,
+or any padding before the code is NOPs. The stub jumps to the start
+of the uploaded binary, it does not skip a header or padding for
+you. Zero padding is not a NOP sled on RISC-V, `0x0000` is an
+illegal instruction, so a zero-padded binary crashes immediately
+instead of sliding into the code. Check with `xxd your-payload.bin
+| head`: code should start right away, no leading zeros.
+
+A binary linked for flash at `0x4000` (the normal app address,
+after the 16KB bootloader) can sometimes temp-boot from RAM, but
+only if its startup is position-independent enough to set up its
+own stack, vectors and `.data` without absolute pointers back into
+`0x4000`. If it has absolute rodata or function pointers into the
+flash range, those will point at stock flash, not your RAM copy.
+Linking at the RAM tier base above is the reliable way.
+
 The large tiers overlap the two screen framebuffers (25,600 bytes
 each), so the stub gates screen redraw off only while an upload is
 active, and the host tool VERIFYs block CRCs and re-sends anything
