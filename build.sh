@@ -8,7 +8,7 @@ set -eu
 cd "$(dirname "$0")"
 mkdir -p built
 firmware/stub/build.sh && cp firmware/stub/stub.bin built/
-for t in hello hello2 usbhello diag; do
+for t in diag; do
   tests/$t/build.sh
   cp tests/$t/*.bin built/
 done

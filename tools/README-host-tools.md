@@ -69,15 +69,15 @@ Recovery if a flash goes wrong: stay/re-enter bootloader mode and
 reflash stock stable the same way, or use the official web tool's
 factory recovery. Worst case is WCH-LinkE (see plan §4).
 
-### 3. RAM-load a hello payload (stub firmware running, app mode)
+### 3. RAM-load a payload (stub firmware running, app mode)
 
 Payload = raw binary linked at `0x2001C000`, max 12288 bytes, own
 startup (sp/gp/mtvec/.bss), initializes clocks/USB/GPIO itself.
 
 ```sh
-./target/release/sayo-ramload hello.bin --dry-run      # inspect packets first
-./target/release/sayo-ramload hello.bin --entry 0      # STATUS→BEGIN→DATA→JUMP
-./target/release/sayo-ramload hello.bin --no-jump      # upload+verify only
+./target/release/sayo-ramload payload.bin --dry-run      # inspect packets first
+./target/release/sayo-ramload payload.bin --entry 0      # STATUS→BEGIN→DATA→JUMP
+./target/release/sayo-ramload payload.bin --no-jump      # upload+verify only
 ```
 
 On JUMP the stub ACKs, disconnects USB, and branches; a missing JUMP

@@ -56,9 +56,9 @@ OPTIONS:
     -h, --help           This help
 
 EXAMPLES:
-    sayo-ramload hello.bin --dry-run
-    sayo-ramload hello.bin --entry 0
-    sayo-ramload hello.bin --device /dev/hidraw3
+    sayo-ramload payload.bin --dry-run
+    sayo-ramload payload.bin --entry 0
+    sayo-ramload payload.bin --device /dev/hidraw3
 ";
 
 struct Args {

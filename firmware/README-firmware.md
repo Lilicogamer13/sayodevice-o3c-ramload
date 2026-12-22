@@ -10,7 +10,6 @@ Nothing here has touched a device. Built 2026-12-21 from
 | `stub/stub.bin` | 982 B | RAM-loader stub, linked flash 0x2C400 (limit: trailer at 0x2DF80, 6058 B spare) |
 | `patched_stable_1.4.12.bin` | 172032 B | stock stable + hook + stub + MD5, AES-256-CBC re-encrypted; md5 `f9a8bb640538c0eb8ec115f8ef5176aa` |
 | `patched_stable_1.4.12.bin.dec` | 172032 B | decrypted form of the above (for diffing) |
-| `hello/hello.bin` | 428 B | test payload for RAM 0x2001C000, CRC32 `0x76c0aa0f` |
 | `patch.py` | — | patcher + verifier (see below) |
 
 ## How it hooks in
@@ -76,24 +75,12 @@ Request: `[2]=04`. Reply: `output[1]=0`, `[3]=state` (0 idle / 1 receiving /
 `[12..15]=expected crc32 u32le`. Before any BEGIN (no magic): state 0, rest 0.
 Unknown subcommand: `output[1]=0xFF`, `[2]` echoes it.
 
-## Hello payload
-
-`hello/` linked ORIGIN 0x2001C000 LENGTH 12K. Startup: sp=0x20020000,
-gp=__global_pointer$, mtvec=own trap loop, zero .bss (.data needs no copy,
-image is already in RAM), call main. Main enables AFIO+GPIOA/B/C clocks
-(RCC APB2PCENR 0x40021018 bits 0,2,3,4), configures PC0/PC5/PC6 push-pull
-out, PB2/PB10/PB11 open-drain out (stock LED mux, per AUDIT.md), PA6
-push-pull out (stock screen DC), then loops walking mux lines + all-on/
-all-off with PA6 toggling, uncalibrated delay. Upload with BEGIN
-total=428, crc32=0x76c0aa0f, one DATA chunk, JUMP entry_offset=0.
-
 ## Build commands
 
 ```sh
 stub/build.sh    # clang --target=riscv32 -march=rv32imac_zicsr -mabi=ilp32
                  # -ffreestanding -nostdlib -fno-pic -mno-relax -G0 -Os
                  # ld.lld-23 -T stub.ld; llvm-objcopy -O binary
-hello/build.sh   # same flags, hello.ld; prints size + CRC32
 python3 patch.py # patch + verify; capstone disasm shown if a RISC-V
                  # capstone is importable (/tmp/sayovenv/bin/python has one)
 ```
@@ -117,7 +104,7 @@ python3 patch.py # patch + verify; capstone disasm shown if a RISC-V
 - Stub entry disassembly: cmd check, ra save/call/ret, displaced-insn
   replay (encodings 7179/d04a identical to stock), absolute jump 0x84C8.
 - AES roundtrip: decrypt(encrypt(patched)) == patched.
-- Stub 982 B < 7 KB; hello 428 B < 12 KB. No gp-relative accesses in stub.
+- Stub 982 B < 7 KB. No gp-relative accesses in stub.
 
 ## Assumptions / uncertainties
 
@@ -135,8 +122,6 @@ python3 patch.py # patch + verify; capstone disasm shown if a RISC-V
    harmless. TIM/ADC bases are standard CH32V30x.
 5. Payload RAM 0x2001C000..0x2001F000 assumed free (plan: no stock refs;
    USB buffers at 0x20013800/0x20019C00, upper extent unverified).
-6. Hello pin levels/matrix wiring unpinned; it cycles combos so something
-   should blink. PA6 is the fallback probe point.
 7. JUMP ACK likely never transmitted (see caveat above).
 8. Bootloader accepting the patched image at all is the plan's open risk;
    MD5 is valid and layout mirrors o3cpatch, but v2 bootloader behavior

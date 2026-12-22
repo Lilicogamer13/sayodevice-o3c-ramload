@@ -15,7 +15,7 @@ Nothing in this build has touched a device. Lio flashes stock stable
 | `patch.py` | inserts hook+stub into decrypted stable, fixes MD5 trailer, re-encrypts AES-256-CBC, self-verifies |
 | `patched_stable_1.4.12.bin` | 172032 B flashable image, md5 f9a8bb640538c0eb8ec115f8ef5176aa |
 | `host-tools/` | Rust crate (std-only): `sayo-flash` (bootloader flasher), `sayo-ramload` (payload uploader) |
-| `hello/` | 428 B test payload linked RAM 0x2001C000, cycles LED mux + PA6 |
+| `tests/diag/` | diag2 jump-back proof payload (proven on device) |
 
 Detail: `README-firmware.md` (stub protocol/build), `host-tools/README.md`
 (host usage/framing evidence). Background: `../STABLE_STUB_PLAN.md`,
@@ -50,9 +50,9 @@ inits clocks/USB/GPIO itself. Max 12KB.
    `sayo-flash patched_stable_1.4.12.bin --yes-write`
    Device must boot and behave as stock (keys/knob/screen/config).
    CHECK_FW/VERIFY rejecting it = safe failure, reflash stock.
-3. RAM-load hello:
-   `sayo-ramload hello/hello.bin --dry-run`, then `sayo-ramload hello/hello.bin`
-   Expect disconnect + LED/PA6 activity. Unplug/replug = stock+stub.
+3. RAM-load diag2:
+   `sayo-ramload tests/diag/diag2.bin --dry-run`, then `sayo-ramload tests/diag/diag2.bin`
+   Expect re-enumeration as stock (payload jumps back to stock reset).
 4. STATUS sanity anytime: ramload does STATUS first automatically.
 
 ## Recovery
@@ -77,15 +77,15 @@ inits clocks/USB/GPIO itself. Max 12KB.
    disconnect as success. Two-step armed JUMP is the fix if needed.
 5. USBHS cleanup register bits assumed (CTRL/INT_EN zeroed);
    PFIC disable via IRER 0xE000E180 (stock fw evidence).
-6. Hello LED matrix wiring/levels unpinned; cycles combos so
-   something should blink. Payload region 0x2001C000+12KB vs DMA
-   buffers unverified beyond no-refs scan.
+6. Payload region 0x2001C000+12KB vs DMA buffers unverified
+   beyond no-refs scan. (LED test payloads were removed: they
+   never lit on device, LED path still unresolved.)
 7. PID ambiguity app 5 vs 9: discovery scores by descriptor/name,
    --device overrides.
 
 ## Rebuild
 
-- Stub/hello: `stub/build.sh`, `hello/build.sh` (clang riscv32).
+- Stub/diag: `firmware/stub/build.sh`, `tests/diag/build.sh` (clang riscv32).
 - Patched image: `python3 patch.py` (self-verifying).
 - Host tools: `cd host-tools && cargo build --release --offline &&
   cargo test --offline` (15 tests).
