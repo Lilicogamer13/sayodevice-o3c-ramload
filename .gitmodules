@@ -1,0 +1,3 @@
+[submodule "tests/tinyusb/tinyusb"]
+	path = tests/tinyusb/tinyusb
+	url = https://github.com/hathach/tinyusb

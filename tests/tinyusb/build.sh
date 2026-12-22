@@ -1,7 +1,8 @@
 #!/bin/sh
-# Build the TinyUSB test payload. Needs a TinyUSB checkout in
-# ./tinyusb (hathach/tinyusb, pinned commit in README.md), or
-# override with TUSB=/path/to/tinyusb to use another checkout.
+# Build the TinyUSB test payload. TinyUSB is a git submodule in
+# ./tinyusb (hathach/tinyusb, pinned); clone this repo with
+# --recurse-submodules or run: git submodule update --init
+# Override with TUSB=/path/to/tinyusb to use another checkout.
 set -e
 cd "$(dirname "$0")"
 TUSB=${TUSB:-./tinyusb}

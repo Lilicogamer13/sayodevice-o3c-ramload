@@ -16,13 +16,12 @@ No mtvec/PFIC re-enable needed, no flash writes.
 
 ## Build
 
-TinyUSB is not vendored here. Clone it into `./tinyusb`, pinned
-to the commit this was proven with:
+TinyUSB is a git submodule in `./tinyusb`, pinned to the commit
+this was proven with. Clone with `--recurse-submodules`, or:
 
 ```
+git submodule update --init
 cd tests/tinyusb
-git clone https://github.com/hathach/tinyusb.git tinyusb
-git -C tinyusb checkout ab719fa1da621975644a8d548ffe39433bc8d780
 ./build.sh
 ```
 
