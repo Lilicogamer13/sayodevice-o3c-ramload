@@ -1,0 +1,141 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>O3C RAM loader</title>
+<style>
+:root{color-scheme:light dark}body{font:16px system-ui,sans-serif;max-width:640px;margin:auto;padding:20px}
+h1{font-size:1.5rem}button,input{font:inherit;padding:10px;margin:4px 0}progress{width:100%}
+pre{font-size:12px;white-space:pre-wrap;border:1px solid #8886;padding:8px;height:40vh;overflow:auto}
+</style>
+<h1>SayoDevice O3C v2 RAM loader</h1>
+<p>Needs the patched 1.4.12 firmware already flashed. Payloads run from RAM; replug to get stock back.</p>
+<button id="con">Connect keypad</button><br>
+<input type="file" id="file"><br>
+<label><input type="checkbox" id="nojump"> Upload and verify only</label><br>
+<button id="go" disabled>Upload and run</button>
+<progress id="bar" value="0" max="1"></progress><pre id="log" aria-live="polite"></pre>
+<script>
+const $=id=>document.getElementById(id), log=s=>{$('log').textContent+=s+'\n';$('log').scrollTop=1e9};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const le=n=>[n&255,n>>>8&255,n>>>16&255,n>>>24];
+const u32=(a,i)=>(a[i]|a[i+1]<<8|a[i+2]<<16|a[i+3]<<24)>>>0;
+function crc32(d){let c=-1;for(const b of d){c^=b;for(let k=0;k<8;k++)c=c>>>1^(0xEDB88320&-(c&1))}return ~c>>>0}
+const sum=a=>a.reduce((s,b)=>s+b&255,0);
+function packet(pl){const p=new Uint8Array(64);p.set([2,0xF0,pl.length,...pl]);p[3+pl.length]=sum(p.subarray(0,3+pl.length));return p}
+
+let queue=[], hid=null, dev;
+const web={
+ async open(){
+  const has=d=>d.collections.some(c=>c.outputReports.some(r=>r.reportId===2));
+  hid=(await navigator.hid.requestDevice({filters:[{vendorId:0x8089}]})).find(has);
+  if(!hid)throw Error('No interface with report 0x02 selected');
+  if(!hid.opened)await hid.open();
+  hid.oninputreport=e=>queue.push([e.reportId,...new Uint8Array(e.data.buffer,e.data.byteOffset,e.data.byteLength)]);
+ },
+ send:p=>hid.sendReport(2,p.slice(1)),
+ drain(){queue=[]},
+ async read(ms){const end=Date.now()+ms;while(!queue.length&&Date.now()<end)await sleep(1);return queue.shift()}
+};
+const droid={
+ async open(){const e=Android.open();if(e)throw Error(e)},
+ async send(p){if(!Android.send(btoa(String.fromCharCode(...p))))throw Error('USB write failed (unplugged?)')},
+ drain(){for(let i=0;i<64&&Android.read(1);i++);},
+ async read(ms){const end=Date.now()+ms;do{const s=Android.read(20);if(s)return Uint8Array.from(atob(s),c=>c.charCodeAt(0));await sleep(0)}while(Date.now()<end)}
+};
+
+// Send one stub request and skip stale or unrelated reports until its reply.
+async function xfer(p,off,ms=2000){
+ dev.drain();await dev.send(p);
+ const sub=p[3], end=Date.now()+ms;
+ while(Date.now()<end){
+  const r=await dev.read(end-Date.now());
+  if(!r)break;
+  const n=r[2];
+  if(r[0]!==2||r[1]!==0xF0||r.length<6||r[4]!==sub)continue;
+  if(n<2||3+n>=r.length)throw Error('Malformed reply');
+  const ok=r[3]===0;
+  if(ok&&off!==undefined){const e=u32(r,5);if(sub===2&&e!==off&&e!==0)continue;if(sub===5&&e!==off)continue}
+  // The stock firmware's trailer is a sum of the request, not the reply.
+  const long=[1,4,5].includes(sub)&&n>=14, match=sub===2&&u32(r,5)===off;
+  if(ok&&!long&&!match&&r[3+n]!==sum(p.subarray(0,p[2])))continue;
+  return r;
+ }
+ throw Error('Timed out waiting for reply');
+}
+async function retry(f){for(let i=1;;i++)try{return await f()}catch(e){if(i===3)throw e;log('Retrying: '+e.message)}}
+
+const base=n=>n<=12288?0x2001C000:n<=38912?0x20016000:0x20013800;
+async function upload(data,noJump){
+ const total=data.length, crc=crc32(data);
+ if(!total||total>50944)throw Error('Payload must be 1 to 50,944 bytes');
+ log(`${total} bytes, CRC ${crc.toString(16)}, link address must be 0x${base(total).toString(16)}`);
+ const st=await xfer(packet([4]));
+ if(st[3])throw Error('Stub returned an error to STATUS');
+ const win=st[2]>=28, ver=win?st[18]:0, max=win?u32(st,23):12288;
+ log(win?`Stub v${ver}, max ${max} bytes`:'Old stub, max 12288 bytes');
+ if(total>max||(total>12288&&ver<6))throw Error('This stub cannot take a payload this large. Flash the current patched firmware.');
+ const begin=()=>retry(async()=>{
+  const r=await xfer(packet([1,...le(total),...le(crc)]));
+  if(r[3])throw Error('BEGIN rejected');
+  if(r[2]>=14&&u32(r,9)!==base(total))throw Error('Stub chose an unexpected load address');
+ });
+ let budget;
+ async function send(offsets){
+  let last=-1,stalls=0;
+  for(const off of offsets){
+   const chunk=data.subarray(off,off+48);
+   for(let tries=0;;){
+    let r,err;
+    try{r=await xfer(packet([2,...le(off),...chunk]),off)}catch(e){err=e}
+    if(r&&!r[3])break;
+    if(r){ // stub lost its state: BEGIN again and resume here
+     stalls=off===last?stalls+1:0;last=off;
+     if(budget--<=0||stalls>10)throw Error('Stub keeps losing state at offset '+off);
+     await begin();tries=0;continue;
+    }
+    if(++tries===3)throw err;
+   }
+   $('bar').value=(off+chunk.length)/total;
+  }
+ }
+ const all=[];for(let o=0;o<total;o+=48)all.push(o);
+ const blocks=[];for(let o=0;o<total;o+=1024)blocks.push(crc32(data.subarray(o,o+1024)));
+ async function verify(){
+  const trend=[];
+  for(let round=1;round<=20;round++){
+   const bad=[];let lost=false;
+   for(let s=0;s<blocks.length;s+=12){
+    const n=Math.min(12,blocks.length-s), r=await xfer(packet([5,...le(s),n]),s);
+    if(r[3]){await begin();lost=true;break}
+    if(r[9]!==n)throw Error('Malformed VERIFY reply');
+    for(let i=0;i<n;i++)if(u32(r,10+4*i)!==blocks[s+i])bad.push(s+i);
+   }
+   if(lost)continue;
+   if(!bad.length)return log('Verified');
+   trend.push(bad.length);log(`Round ${round}: re-sending ${bad.length} block(s)`);
+   if(trend.length>=3&&trend.every(b=>b*10>=blocks.length*9))break;
+   for(const b of bad){const o=[];for(let x=b*1024;x<Math.min(total,b*1024+1024);x+=48)o.push(x);await send(o)}
+  }
+  throw Error('Verify did not converge. Reflash the patched firmware and replug.');
+ }
+ for(let pass=1;pass<=3;pass++){
+  budget=Math.max(16,(all.length>>3)+16);
+  await begin();await send(all);
+  if(ver>=4)try{await verify()}catch(e){if(ver>=8)await xfer(packet([7])).catch(()=>{});throw e}
+  if(noJump)return log('Done. Payload is in RAM, not started.');
+  dev.drain();await dev.send(packet([3,0,0,0,0]));
+  let r;const end=Date.now()+500;
+  while(Date.now()<end){const x=await dev.read(end-Date.now()).catch(()=>{});if(!x)break;if(x[0]===2&&x[1]===0xF0&&x[4]===3){r=x;break}}
+  if(!r||!r[3])return log('Jumped. The payload should be running.');
+  log('Jump rejected (CRC mismatch), uploading again');
+ }
+ throw Error('Jump rejected 3 times');
+}
+
+const native=typeof Android!=='undefined';
+if(!native&&!navigator.hid)log('This browser has no WebHID. Use desktop Chrome or Edge.');
+$('con').onclick=async()=>{try{dev=native?droid:web;await dev.open();$('go').disabled=false;log('Connected')}catch(e){log(e.message)}};
+$('go').onclick=async()=>{
+ const f=$('file').files[0];if(!f)return log('Choose a payload .bin first');
+ $('go').disabled=true;$('bar').value=0;
+ try{await upload(new Uint8Array(await f.arrayBuffer()),$('nojump').checked)}catch(e){log('Failed: '+e.message)}
+ $('go').disabled=false;
+};
+</script>
