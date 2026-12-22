@@ -107,7 +107,9 @@ sudo ./built/sayo-ramload --firmware modified.bin
 - `firmware/` stub source and `patch.py`, the offline patcher
 - `tools/` Rust host tools: `sayo-ramload`, `sayo-flash`
 - `tests/` proven payloads only: diag (diag2 jump-back proof),
-  firmware-diff(kinda works it doesnt crash)
+  firmware-diff(kinda works it doesnt crash),
+  tinyusb (TinyUSB HID device, enumerates as ThisIsCustom
+  2525:2626, proven on device 2026-12-22)
 - `docs/` audit notes, stub plan, bootloader dump search
 
 ## Recovery
