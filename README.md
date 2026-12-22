@@ -91,7 +91,7 @@ sudo ./built/sayo-ramload --firmware modified.bin
 - `firmware/` stub source and `patch.py`, the offline patcher
 - `tools/` Rust host tools: `sayo-ramload`, `sayo-flash`
 - `tests/` proven payloads only: diag (diag2 jump-back proof),
-  firmware-diff
+  firmware-diff(kinda works it doesnt crash)
 - `docs/` audit notes, stub plan, bootloader dump search
 
 ## Recovery
